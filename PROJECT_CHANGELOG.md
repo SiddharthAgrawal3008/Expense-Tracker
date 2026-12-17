@@ -23,6 +23,52 @@ This changelog tracks every completed task, feature, bugfix, and configuration u
 
 ## Change Log
 
+### [v0.1.0] - 2026-12-17 15:52 | Initial Hostel Expense Calculator Build
+
+**Summary:** Scaffolded and built the mobile-first React, Vite, TypeScript, and Tailwind Hostel Expense Calculator (`v0.1.0`) with all five screens, `localStorage` persistence, pure paise-based calculation engine, WhatsApp click-to-chat reminders, demo data generator, and passing Vitest unit tests and production build.
+
+#### Changes by Page / Module
+- **Home** (`src/screens/HomeScreen.tsx`, `src/App.tsx`, `src/components/SettleUpModal.tsx`, `src/main.tsx`, `src/index.css`, `index.html`)
+  - Implemented `App` (`src/App.tsx`) mobile shell (`max-w-md`), sticky header, and 4-tab fixed bottom navigation (`Home`, `Add`, `Report`, `Settings`) managing `AppData` (`loadAppData()` / `saveAppData()`), active `Screen` state, `settleTargetId`, and memoized ledgers/monthly metrics.
+  - Implemented `HomeScreen` (`src/screens/HomeScreen.tsx`): top "Pending right now" dark summary card (`toCollectPaise`/`toCollectCount`, `toPayPaise`/`toPayCount`, plus empty/settled states and Settings shortcut when `!hasAnyData`), primary **Add expense** CTA, non-zero "Friend balances" list (`netPaise !== 0`) with days-pending badges, `>= 7` day overdue amber highlighting (`isOverdue`), `formatLastReminded` subtitle, quick **Remind** / **Settle up** actions, and "This month's spending" card linking to `Monthly Report`.
+  - Added `SettleUpModal` (`src/components/SettleUpModal.tsx`) for full or partial settlements (`Full` and `Half` quick-fill buttons, `date` input, validation for `paise <= 0` or `> maxPaise`).
+  - Configured mobile viewport (`viewport-fit=cover`, `#059669` theme-color in `index.html`), React `StrictMode` mount (`src/main.tsx`), and Tailwind base styles (`overscroll-behavior-y: contain` in `src/index.css`).
+- **Add Expense** (`src/screens/AddExpenseScreen.tsx`)
+  - Implemented `AddExpenseScreen` with auto-focused numeric-keypad amount input (`inputMode="decimal"`), `UPI` / `Cash` toggle (default `UPI`), `CATEGORIES` chips (default `"Food"`), `Paid by` dropdown (`handlePaidByChange` auto-adds non-`"me"` payers into `selectedParticipants`), equal-split participant chips (default `["me"]`, prevents deselecting the last participant) with per-head preview via `splitEquallyPaise`, inline "Add friend" creation (`name` required, optional `phone`), `note`, and `date` (default `today`).
+  - Enforces `amountPaise > 0` and non-empty participant validation in `handleSubmit`, returning to `Home` on save.
+- **Friend** (`src/screens/FriendScreen.tsx`, `src/components/SettleUpModal.tsx`)
+  - Implemented `FriendScreen` displaying friend name, phone (or contact-picker hint), `daysPending` badge (`isOverdue` highlight), net balance status, `formatLastReminded` text, **Remind on WhatsApp** button (`netPaise > 0`), and **Settle up** button (`netPaise !== 0`).
+  - Added FIFO "Open items" breakdown (`unpaidItems` showing `remainingPaise` and `of originalPaise` on partial payments), live "WhatsApp message preview" via `buildReminderMessage`, and reverse-chronological "Expense & settlement history" (`ActivityRow[]`).
+- **Monthly Report** (`src/screens/MonthlyReportScreen.tsx`)
+  - Implemented `MonthlyReportScreen` with equal-period badge (`Days 1–{thisPeriodEndDay} vs 1–{lastPeriodEndDay}`), `buildSummarySentence(comparison)` narrative, category table (`Category`, last month, this month, color-coded `Change`, and `Total` footer), and "Paid by you" 2-column summary for `paidTotals.upiPaise` and `paidTotals.cashPaise`.
+- **Settings** (`src/screens/SettingsScreen.tsx`, `src/components/ConfirmDialog.tsx`)
+  - Implemented `SettingsScreen` for `My name` (defaults to `"Me"` if saved blank) and `My UPI ID` (with `"Saved!"` confirmation), **Load demo data**, and **Clear all data**.
+  - Added reusable `ConfirmDialog` (`src/components/ConfirmDialog.tsx`) to confirm overwriting existing data on **Load demo data** (when `hasData` is true) and before **Clear all data** (`tone="danger"`).
+- **Calculation Engine** (`src/lib/calculations.ts`, `src/lib/money.ts`, `src/lib/date.ts`, `src/lib/calculations.test.ts`)
+  - Implemented `computeFriendLedger`, `computeAllBalances`, and `computePendingSummary` in `src/lib/calculations.ts` using chronological FIFO queues (`owesMeQueue`, `iOweQueue`), ignoring third-party debts, clearing oldest expenses first via `consumeOldest` (converting settlement overpayments into `"Advance / Overpayment"` lots), and flagging `isOverdue` at `daysPending >= 7`.
+  - Implemented `getMySharePaise`, `computeMonthSpendingPaise`, `formatChangeLabel`, `computeMonthlyComparison` (days `1..todayDay` vs `1..min(todayDay, daysInMonth(prev))`, `"New"` for zero-prior categories), and `computeMonthlyPaidByMethod`.
+  - Implemented `formatWhatsAppPhone` (digits-only; prefixes `91` to 10-digit numbers), `buildReminderMessage` (omits `UPI ID:` when blank), and `buildWhatsAppUrl` (`https://wa.me/...` with `encodeURIComponent`).
+  - Added integer-paise helpers in `src/lib/money.ts` (`formatRupees`, `parseRupeesToPaise`, `paiseToInputString`, `splitEquallyPaise`) and UTC-midnight local-date helpers in `src/lib/date.ts` (`parseLocalDate`, `formatLocalDate`, `getTodayLocalDate`, `diffDays`, `addDays`, `daysInMonth`, `getPreviousMonth`, `formatShortDate`, `formatMonthName`, `formatLastReminded`).
+  - Added 6 Vitest unit tests in `src/lib/calculations.test.ts` covering the Rs 100 3-way split, Section 8 balances/FIFO/spending/UPI-Cash totals, WhatsApp formatting, Section 8 equal-period monthly comparison, Feb/Mar day-capping, and `buildDemoData`.
+- **Storage / Data Model** (`src/types.ts`, `src/lib/storage.ts`)
+  - Defined `CATEGORIES` (9 categories), `Category`, `PaymentMethod`, `Friend`, `ExpenseShare`, `Expense`, `Settlement`, `UserSettings`, and `AppData` in `src/types.ts` (balances are derived, never stored).
+  - Implemented `localStorage` persistence in `src/lib/storage.ts` under key `hostel_expense_calculator_v1` (`EMPTY_APP_DATA`, `loadAppData`, `saveAppData`, `hasExistingData`) and `buildDemoData(today)` (4 friends: Aman, Riya, Kabir, Neha; 2 months of expenses; Aman pending 12 days with partial settlement and `lastRemindedAt` 2 days prior; `myUpiId: "siddharth@okaxis"`).
+- **CI/CD & Repo** (`package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `tsconfig.app.json`, `tsconfig.node.json`, `tailwind.config.js`, `postcss.config.js`)
+  - Created `package.json` (`hostel-expense-calculator` `@0.1.0`) with React `18.3.1`, `lucide-react` `^0.468.0`, Vite `^5.4.11`, Vitest `^2.1.8`, TypeScript `~5.6.2`, Tailwind CSS `^3.4.17`, and `dev` / `build` (`tsc -b && vite build`) / `preview` / `test` scripts.
+  - Configured `vite.config.ts` (Vitest `environment: "node"`, `include: ["src/**/*.test.ts"]`), strict TypeScript project references (`tsconfig.json`, `tsconfig.app.json`, `tsconfig.node.json`), Tailwind custom `brand` colors (`tailwind.config.js`), and PostCSS (`postcss.config.js`).
+
+#### Verification
+- `npm test -- --run` (via Node `v20.20.2`) — exited `0`; `Test Files 1 passed (1)`, `Tests 6 passed (6)` in `src/lib/calculations.test.ts` (duration `272ms`).
+- `npm run build` (`tsc -b && vite build`) — exited `0`; built `dist/index.html` (`0.55 kB`), `dist/assets/index-Bg3YgAaP.css` (`16.83 kB`), and `dist/assets/index-D24ni7gY.js` (`189.74 kB`).
+- `npx tsc --noEmit` — exited `0`.
+- `git status` — confirmed all new app/config files on `main` (untracked prior to commit).
+
+#### Debugging Notes
+- `localStorage` persistence uses key `hostel_expense_calculator_v1` in `src/lib/storage.ts`; corrupted JSON falls back to `EMPTY_APP_DATA`, and balances are always recomputed via `computeAllBalances` in `src/App.tsx`.
+- All date comparisons (`computeFriendLedger`, `computeMonthlyComparison`, `diffDays`) assume `YYYY-MM-DD` local date strings; `today` is passed explicitly to pure functions so tests remain deterministic.
+- In `AddExpenseScreen.tsx`, changing `Paid by` to a friend automatically adds that friend to `selectedParticipants` if not already selected, avoiding accidental 0-split entries.
+- `vite.config.ts` sets Vitest `environment: "node"` and `include: ["src/**/*.test.ts"]`; if React component/DOM tests (`.test.tsx`) are added later, update `vite.config.ts` to include `.test.tsx` and configure `jsdom`.
+
 ### [v0.0.0-setup] - 2026-12-17 15:31 | Repository, CI/CD & Agent Change-Logging Setup
 
 **Summary:** Initialized the Git repository on `main`, configured `.gitignore` and GitHub Actions CI/CD workflows, and established mandatory page-by-page change-logging rules and skills ahead of scaffolding the React/Vite/TypeScript application.
