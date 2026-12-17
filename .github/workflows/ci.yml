@@ -1,0 +1,75 @@
+name: CI - Test & Build
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  verify:
+    name: Typecheck, Test & Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check if Node project is initialized
+        id: check_pkg
+        run: |
+          if [ -f "package.json" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js
+        if: steps.check_pkg.outputs.exists == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        if: steps.check_pkg.outputs.exists == 'true'
+        run: |
+          if [ -f "package-lock.json" ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: TypeScript typecheck
+        if: steps.check_pkg.outputs.exists == 'true'
+        run: |
+          if [ -f "tsconfig.json" ]; then
+            npx tsc --noEmit
+          fi
+
+      - name: Run Vitest unit tests
+        if: steps.check_pkg.outputs.exists == 'true'
+        run: |
+          if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.test ? 0 : 1)"; then
+            npm test -- --run
+          fi
+
+      - name: Build production bundle
+        if: steps.check_pkg.outputs.exists == 'true'
+        run: |
+          if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
+            npm run build
+          fi
+
+      - name: Upload dist artifact
+        if: steps.check_pkg.outputs.exists == 'true' && hashFiles('dist/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-bundle-${{ github.sha }}
+          path: dist/
+          retention-days: 14
+
+      - name: Skip notice (pre-scaffold)
+        if: steps.check_pkg.outputs.exists == 'false'
+        run: echo "package.json not created yet; skipping build & test steps."
